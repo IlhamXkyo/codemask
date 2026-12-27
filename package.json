@@ -7,8 +7,14 @@
   "bin": {
     "codemask": "./bin/codemask.js"
   },
+  "files": [
+    "bin",
+    "lib",
+    "LICENSE",
+    "README.md"
+  ],
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test",
     "start": "node ./bin/codemask.js"
   },
   "keywords": [

@@ -106,3 +106,25 @@ test('session save, inspect, and encrypted load works reliably', () => {
   // Clean up
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('preserves DB URL scheme and detects lingering DB URL placeholders', () => {
+  const redisSrc = 'const REDIS = "redis://admin:secretpass123@cache.internal:6379/0";';
+  const { maskedContent, mapping } = maskContent(redisSrc);
+  assert.ok(maskedContent.includes('redis://user_'), `Expected redis scheme preserved, got: ${maskedContent}`);
+  assert.ok(!maskedContent.includes('secretpass123'));
+
+  const lingering = detectLingeringPlaceholders(maskedContent);
+  assert.strictEqual(lingering.length, 1);
+  assert.ok(lingering[0].startsWith('redis://user_'));
+
+  const { unmaskedContent } = unmaskContent(maskedContent, mapping);
+  assert.strictEqual(unmaskedContent, redisSrc);
+});
+
+test('preserves macOS /Users/ prefix for Unix path masking', () => {
+  const macSrc = 'const home = "/Users/alice/projects/app";';
+  const { maskedContent, mapping } = maskContent(macSrc);
+  assert.ok(maskedContent.includes('/Users/MASKED_dev_user_'));
+  const { unmaskedContent } = unmaskContent(maskedContent, mapping);
+  assert.strictEqual(unmaskedContent, macSrc);
+});

@@ -96,3 +96,38 @@ test('CLI scan command returns zero for clean code and non-zero for leaked secre
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('CLI preserves passphrase containing "=" and refuses to overwrite encrypted session', () => {
+  const tmpDir = path.resolve('./test/.tmp_cli_encrypt');
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const sessionPath = path.join(tmpDir, 'enc-session.json');
+  const binPath = path.resolve('./bin/codemask.js');
+  const inputFile = path.join(tmpDir, 'secret.js');
+  const raw = 'const API = "sk-proj-abc123def456ghi789jkl012mno345pqr678stu901vwx";';
+  fs.writeFileSync(inputFile, raw, 'utf8');
+
+  const masked = execFileSync('node', [binPath, 'mask', inputFile, '-s', sessionPath, '--passphrase=abc=def'], { encoding: 'utf8' });
+
+  // Wrong/truncated passphrase must fail
+  assert.throws(() => {
+    execFileSync('node', [binPath, 'unmask', '-s', sessionPath, '--passphrase', 'abc'], { input: masked, stdio: 'pipe' });
+  });
+
+  // Full passphrase with "=" must succeed
+  const restored = execFileSync('node', [binPath, 'unmask', '-s', sessionPath, '--passphrase=abc=def'], { input: masked, encoding: 'utf8' });
+  assert.strictEqual(restored.trim(), raw.trim());
+
+  // Re-running mask without passphrase must fail and keep encrypted session intact
+  assert.throws(() => {
+    execFileSync('node', [binPath, 'mask', inputFile, '-s', sessionPath], { stdio: 'pipe' });
+  });
+  const afterRaw = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
+  assert.strictEqual(afterRaw.encrypted, true);
+
+  // -o creates parent directory automatically
+  const nestedOut = path.join(tmpDir, 'nested', 'dir', 'out.js');
+  execFileSync('node', [binPath, 'unmask', '-s', sessionPath, '--passphrase=abc=def', '-o', nestedOut], { input: masked, stdio: 'pipe' });
+  assert.ok(fs.existsSync(nestedOut));
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
